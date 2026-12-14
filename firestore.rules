@@ -1,0 +1,287 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSignedInVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedInVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidAvatarId(avatarId) {
+      return avatarId is string && avatarId in ['fox', 'frog', 'robot', 'cat', 'dino', 'shiba'];
+    }
+
+    function isValidUsername(name) {
+      return name is string && name.size() >= 2 && name.size() <= 24 && name.matches('^[a-zA-Z0-9_ .-]+$');
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'avatarId',
+          'gamesPlayed',
+          'wins',
+          'secondPlace',
+          'currentStreak',
+          'bestStreak',
+          'lastMatchId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'username',
+          'avatarId',
+          'gamesPlayed',
+          'wins',
+          'secondPlace',
+          'currentStreak',
+          'bestStreak',
+          'lastMatchId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && isValidAvatarId(data.avatarId)
+        && data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 1000000
+        && data.wins is int && data.wins >= 0 && data.wins <= data.gamesPlayed
+        && data.secondPlace is int && data.secondPlace >= 0 && data.secondPlace <= data.gamesPlayed
+        && data.currentStreak is int && data.currentStreak >= 0 && data.currentStreak <= data.gamesPlayed
+        && data.bestStreak is int && data.bestStreak >= data.currentStreak && data.bestStreak <= data.gamesPlayed
+        && data.lastMatchId is string && data.lastMatchId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendEntry(data, friendUid) {
+      return data.keys().hasAll(['friendUid', 'username', 'avatarId', 'addedAt'])
+        && data.keys().hasOnly(['friendUid', 'username', 'avatarId', 'addedAt'])
+        && data.friendUid is string && data.friendUid == friendUid && isValidId(data.friendUid)
+        && isValidUsername(data.username)
+        && isValidAvatarId(data.avatarId)
+        && data.addedAt is timestamp;
+    }
+
+    function isValidClaimedMatch(data, matchId, userId) {
+      return data.keys().hasAll(['matchId', 'uid', 'won', 'secondPlace', 'claimedAt'])
+        && data.keys().hasOnly(['matchId', 'uid', 'won', 'secondPlace', 'claimedAt'])
+        && data.matchId is string && data.matchId == matchId && isValidId(data.matchId)
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.won is bool
+        && data.secondPlace is bool
+        && data.claimedAt is timestamp;
+    }
+
+    function isValidMatchRecord(data, matchId) {
+      return data.keys().hasAll([
+          'matchId',
+          'roomCode',
+          'word',
+          'gridSize',
+          'winnerUid',
+          'winnerUsername',
+          'winnerAvatarId',
+          'secondPlaceUid',
+          'participantUids',
+          'participants',
+          'durationSeconds',
+          'totalAnnouncements',
+          'createdByUid',
+          'createdAt',
+          'endedAt'
+        ])
+        && data.keys().hasOnly([
+          'matchId',
+          'roomCode',
+          'word',
+          'gridSize',
+          'winnerUid',
+          'winnerUsername',
+          'winnerAvatarId',
+          'secondPlaceUid',
+          'participantUids',
+          'participants',
+          'durationSeconds',
+          'totalAnnouncements',
+          'createdByUid',
+          'createdAt',
+          'endedAt'
+        ])
+        && data.matchId is string && data.matchId == matchId && isValidId(data.matchId)
+        && data.roomCode is string && data.roomCode.size() >= 6 && data.roomCode.size() <= 8 && data.roomCode.matches('^[A-Z0-9]+$')
+        && data.word is string && data.word.size() >= 3 && data.word.size() <= 10 && data.word.matches('^[A-Z]+$')
+        && data.gridSize is int && data.gridSize == data.word.size() && data.gridSize >= 3 && data.gridSize <= 10
+        && data.winnerUid is string && isValidId(data.winnerUid)
+        && isValidUsername(data.winnerUsername)
+        && isValidAvatarId(data.winnerAvatarId)
+        && data.secondPlaceUid is string && data.secondPlaceUid.size() <= 128
+        && (data.secondPlaceUid == '' || (isValidId(data.secondPlaceUid) && data.secondPlaceUid in data.participantUids))
+        && data.participantUids is list && data.participantUids.size() >= 2 && data.participantUids.size() <= 12 && data.participantUids[0] is string
+        && data.participants is list && data.participants.size() >= 2 && data.participants.size() <= 12 && data.participants[0] is map
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.totalAnnouncements is int && data.totalAnnouncements >= 1 && data.totalAnnouncements <= 100
+        && data.createdByUid is string && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.endedAt is timestamp;
+    }
+
+    function isValidStatClaimUpdate(userId) {
+      let matchId = incoming().lastMatchId;
+      let matchDoc = get(/databases/$(database)/documents/matches/$(matchId)).data;
+      let wonMatch = matchDoc.winnerUid == userId;
+      let gotSecond = matchDoc.secondPlaceUid == userId;
+      let expectedStreak = wonMatch ? (existing().currentStreak + 1) : 0;
+      let expectedBest = wonMatch && expectedStreak > existing().bestStreak ? expectedStreak : existing().bestStreak;
+
+      return isValidId(matchId)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'gamesPlayed',
+          'wins',
+          'secondPlace',
+          'currentStreak',
+          'bestStreak',
+          'lastMatchId',
+          'updatedAt'
+        ])
+        && !exists(/databases/$(database)/documents/users/$(userId)/claimedMatches/$(matchId))
+        && existsAfter(/databases/$(database)/documents/users/$(userId)/claimedMatches/$(matchId))
+        && exists(/databases/$(database)/documents/matches/$(matchId))
+        && userId in matchDoc.participantUids
+        && incoming().gamesPlayed == existing().gamesPlayed + 1
+        && incoming().wins == existing().wins + (wonMatch ? 1 : 0)
+        && incoming().secondPlace == existing().secondPlace + (gotSecond ? 1 : 0)
+        && incoming().currentStreak == expectedStreak
+        && incoming().bestStreak == expectedBest;
+    }
+
+    match /publicProfiles/{userId} {
+      allow get: if isSignedInVerified() && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().gamesPlayed == 0
+        && incoming().wins == 0
+        && incoming().secondPlace == 0
+        && incoming().currentStreak == 0
+        && incoming().bestStreak == 0
+        && incoming().lastMatchId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'avatarId', 'updatedAt'])
+          || isValidStatClaimUpdate(userId)
+        );
+      allow delete: if false;
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /private/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'account';
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && docId == 'account'
+          && isValidPrivateAccount(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && docId == 'account'
+          && isValidPrivateAccount(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /friends/{friendUid} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(friendUid);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(friendUid)
+          && friendUid != userId
+          && isValidFriendEntry(incoming(), friendUid)
+          && incoming().addedAt == request.time
+          && exists(/databases/$(database)/documents/publicProfiles/$(friendUid));
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(friendUid);
+      }
+
+      match /claimedMatches/{matchId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(matchId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(matchId)
+          && isValidClaimedMatch(incoming(), matchId, userId)
+          && incoming().claimedAt == request.time
+          && exists(/databases/$(database)/documents/matches/$(matchId))
+          && userId in get(/databases/$(database)/documents/matches/$(matchId)).data.participantUids
+          && incoming().won == (get(/databases/$(database)/documents/matches/$(matchId)).data.winnerUid == userId)
+          && incoming().secondPlace == (get(/databases/$(database)/documents/matches/$(matchId)).data.secondPlaceUid == userId);
+        allow update, delete: if false;
+      }
+    }
+
+    match /matches/{matchId} {
+      allow get: if isSignedInVerified() && isValidId(matchId) && request.auth.uid in existing().participantUids;
+      allow list: if isSignedInVerified() && request.auth.uid in resource.data.participantUids;
+      allow create: if isSignedInVerified()
+        && isValidId(matchId)
+        && isValidMatchRecord(incoming(), matchId)
+        && incoming().createdByUid == request.auth.uid
+        && request.auth.uid in incoming().participantUids
+        && incoming().winnerUid in incoming().participantUids
+        && incoming().createdAt == request.time
+        && incoming().endedAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

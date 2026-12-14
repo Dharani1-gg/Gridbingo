@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public non-PII player profile and cumulative leaderboard statistics.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the player."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_ .-]+$",
+          "description": "Player display username."
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"],
+          "description": "Selected pixel character avatar identifier."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total completed matches played."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total first-place victories."
+        },
+        "secondPlace": {
+          "type": "integer",
+          "description": "Total second-place finishes."
+        },
+        "currentStreak": {
+          "type": "integer",
+          "description": "Current consecutive win streak."
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "Highest consecutive win streak achieved."
+        },
+        "lastMatchId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Most recent claimed match ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "avatarId",
+        "gamesPlayed",
+        "wins",
+        "secondPlace",
+        "currentStreak",
+        "bestStreak",
+        "lastMatchId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateAccount": {
+      "title": "PrivateAccount",
+      "description": "Strictly owner-only private account PII record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254,
+          "format": "email"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "FriendEntry": {
+      "title": "FriendEntry",
+      "description": "Friend connection owned by a user for the Friends Leaderboard.",
+      "type": "object",
+      "properties": {
+        "friendUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_ .-]+$"
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"]
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["friendUid", "username", "avatarId", "addedAt"]
+    },
+    "ClaimedMatch": {
+      "title": "ClaimedMatch",
+      "description": "Idempotent record ensuring a user claims stats for a completed match only once.",
+      "type": "object",
+      "properties": {
+        "matchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "won": {
+          "type": "boolean"
+        },
+        "secondPlace": {
+          "type": "boolean"
+        },
+        "claimedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["matchId", "uid", "won", "secondPlace", "claimedAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Immutable completed GRIDBINGO match summary for history and verified stat claims.",
+      "type": "object",
+      "properties": {
+        "matchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "word": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 10,
+          "pattern": "^[A-Z]+$"
+        },
+        "gridSize": {
+          "type": "integer"
+        },
+        "winnerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "winnerUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "winnerAvatarId": {
+          "type": "string",
+          "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"]
+        },
+        "secondPlaceUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "participantUids": {
+          "type": "array",
+          "description": "Array of participant UIDs (2 to 12)."
+        },
+        "participants": {
+          "type": "array",
+          "description": "Array of participant ranking objects (2 to 12)."
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "totalAnnouncements": {
+          "type": "integer"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "matchId",
+        "roomCode",
+        "word",
+        "gridSize",
+        "winnerUid",
+        "winnerUsername",
+        "winnerAvatarId",
+        "secondPlaceUid",
+        "participantUids",
+        "participants",
+        "durationSeconds",
+        "totalAnnouncements",
+        "createdByUid",
+        "createdAt",
+        "endedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Non-PII player profiles and verified leaderboard stats."
+    },
+    "/users/{userId}/private/account": {
+      "schema": { "$ref": "#/entities/PrivateAccount" },
+      "description": "Owner-only PII record containing user email."
+    },
+    "/users/{userId}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendEntry" },
+      "description": "User's friends list for leaderboard filtering."
+    },
+    "/users/{userId}/claimedMatches/{matchId}": {
+      "schema": { "$ref": "#/entities/ClaimedMatch" },
+      "description": "Idempotent claim tokens preventing duplicate leaderboard stat updates."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Immutable completed match records accessible only to match participants."
+    }
+  }
+}

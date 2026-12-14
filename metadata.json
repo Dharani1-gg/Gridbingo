@@ -1,0 +1,6 @@
+{
+  "name": "GRIDBINGO",
+  "description": "Your Grid. Your Strategy. Your Game. Real-time multiplayer number-striking game with private rooms, custom words, manual grids, and live reactions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
