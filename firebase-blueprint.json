@@ -5,58 +5,17 @@
       "description": "Public non-PII player profile and cumulative leaderboard statistics.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the player."
-        },
-        "username": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 24,
-          "pattern": "^[a-zA-Z0-9_ .-]+$",
-          "description": "Player display username."
-        },
-        "avatarId": {
-          "type": "string",
-          "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"],
-          "description": "Selected pixel character avatar identifier."
-        },
-        "gamesPlayed": {
-          "type": "integer",
-          "description": "Total completed matches played."
-        },
-        "wins": {
-          "type": "integer",
-          "description": "Total first-place victories."
-        },
-        "secondPlace": {
-          "type": "integer",
-          "description": "Total second-place finishes."
-        },
-        "currentStreak": {
-          "type": "integer",
-          "description": "Current consecutive win streak."
-        },
-        "bestStreak": {
-          "type": "integer",
-          "description": "Highest consecutive win streak achieved."
-        },
-        "lastMatchId": {
-          "type": "string",
-          "maxLength": 128,
-          "description": "Most recent claimed match ID."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[a-zA-Z0-9_ .-]+$" },
+        "avatarId": { "type": "string", "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"] },
+        "gamesPlayed": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "secondPlace": { "type": "integer" },
+        "currentStreak": { "type": "integer" },
+        "bestStreak": { "type": "integer" },
+        "lastMatchId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "uid",
@@ -77,25 +36,10 @@
       "description": "Strictly owner-only private account PII record.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "email": {
-          "type": "string",
-          "maxLength": 254,
-          "format": "email"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254, "format": "email" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "createdAt", "updatedAt"]
     },
@@ -104,26 +48,10 @@
       "description": "Friend connection owned by a user for the Friends Leaderboard.",
       "type": "object",
       "properties": {
-        "friendUid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "username": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 24,
-          "pattern": "^[a-zA-Z0-9_ .-]+$"
-        },
-        "avatarId": {
-          "type": "string",
-          "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"]
-        },
-        "addedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "friendUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[a-zA-Z0-9_ .-]+$" },
+        "avatarId": { "type": "string", "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"] },
+        "addedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["friendUid", "username", "avatarId", "addedAt"]
     },
@@ -132,28 +60,11 @@
       "description": "Idempotent record ensuring a user claims stats for a completed match only once.",
       "type": "object",
       "properties": {
-        "matchId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "uid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "won": {
-          "type": "boolean"
-        },
-        "secondPlace": {
-          "type": "boolean"
-        },
-        "claimedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "won": { "type": "boolean" },
+        "secondPlace": { "type": "boolean" },
+        "claimedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["matchId", "uid", "won", "secondPlace", "claimedAt"]
     },
@@ -162,74 +73,21 @@
       "description": "Immutable completed GRIDBINGO match summary for history and verified stat claims.",
       "type": "object",
       "properties": {
-        "matchId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "roomCode": {
-          "type": "string",
-          "minLength": 6,
-          "maxLength": 8,
-          "pattern": "^[A-Z0-9]+$"
-        },
-        "word": {
-          "type": "string",
-          "minLength": 3,
-          "maxLength": 10,
-          "pattern": "^[A-Z]+$"
-        },
-        "gridSize": {
-          "type": "integer"
-        },
-        "winnerUid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "winnerUsername": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 24
-        },
-        "winnerAvatarId": {
-          "type": "string",
-          "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"]
-        },
-        "secondPlaceUid": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "participantUids": {
-          "type": "array",
-          "description": "Array of participant UIDs (2 to 12)."
-        },
-        "participants": {
-          "type": "array",
-          "description": "Array of participant ranking objects (2 to 12)."
-        },
-        "durationSeconds": {
-          "type": "integer"
-        },
-        "totalAnnouncements": {
-          "type": "integer"
-        },
-        "createdByUid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "endedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomCode": { "type": "string", "minLength": 6, "maxLength": 8, "pattern": "^[A-Z0-9]+$" },
+        "word": { "type": "string", "minLength": 3, "maxLength": 10, "pattern": "^[A-Z]+$" },
+        "gridSize": { "type": "integer" },
+        "winnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "winnerUsername": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "winnerAvatarId": { "type": "string", "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"] },
+        "secondPlaceUid": { "type": "string", "maxLength": 128 },
+        "participantUids": { "type": "array" },
+        "participants": { "type": "array" },
+        "durationSeconds": { "type": "integer" },
+        "totalAnnouncements": { "type": "integer" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "matchId",
@@ -248,6 +106,117 @@
         "createdAt",
         "endedAt"
       ]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Real-time multiplayer room state synchronized via Firestore.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "minLength": 6, "maxLength": 8, "pattern": "^[A-Z0-9]+$" },
+        "phase": { "type": "string", "enum": ["LOBBY", "BOARD_SETUP", "PLAYING", "FINISHED"] },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "maxPlayers": { "type": "integer" },
+        "word": { "type": "string", "minLength": 3, "maxLength": 10, "pattern": "^[A-Z]+$" },
+        "gridSize": { "type": "integer" },
+        "participantUids": { "type": "array" },
+        "turnOrder": { "type": "array" },
+        "currentTurnIndex": { "type": "integer" },
+        "turnPhase": { "type": "string", "enum": ["AWAITING_NUMBER", "AWAITING_DONE"] },
+        "announcedNumbers": { "type": "array" },
+        "lastAnnouncedNumber": { "type": "integer" },
+        "lastAnnouncedByUid": { "type": "string", "maxLength": 128 },
+        "matchId": { "type": "string", "maxLength": 128 },
+        "matchStartedAtMs": { "type": "integer" },
+        "endedAtMs": { "type": "integer" },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "finishedSummary": { "type": "object" },
+        "roundNumber": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomCode",
+        "phase",
+        "hostUid",
+        "maxPlayers",
+        "word",
+        "gridSize",
+        "participantUids",
+        "turnOrder",
+        "currentTurnIndex",
+        "turnPhase",
+        "announcedNumbers",
+        "lastAnnouncedNumber",
+        "lastAnnouncedByUid",
+        "matchId",
+        "matchStartedAtMs",
+        "endedAtMs",
+        "winnerUid",
+        "roundNumber",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "Public player roster entry inside a room (no private board data).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[a-zA-Z0-9_ .-]+$" },
+        "avatarId": { "type": "string", "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"] },
+        "ready": { "type": "boolean" },
+        "online": { "type": "boolean" },
+        "boardSubmitted": { "type": "boolean" },
+        "lettersStruckCount": { "type": "integer" },
+        "joinedAtMs": { "type": "integer" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "avatarId", "ready", "online", "boardSubmitted", "lettersStruckCount", "joinedAtMs", "lastSeenAt"]
+    },
+    "PrivateBoard": {
+      "title": "PrivateBoard",
+      "description": "Strictly owner-only private number grid, marked cells, and letter strikes.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomCode": { "type": "string", "minLength": 6, "maxLength": 8, "pattern": "^[A-Z0-9]+$" },
+        "roundNumber": { "type": "integer" },
+        "board": { "type": "array" },
+        "boardSubmitted": { "type": "boolean" },
+        "markedIndices": { "type": "array" },
+        "struckLetterIndices": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "roomCode", "roundNumber", "board", "boardSubmitted", "markedIndices", "struckLetterIndices", "updatedAt"]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "Lightweight chat message inside a room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "avatarId": { "type": "string", "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "username", "avatarId", "text", "createdAt"]
+    },
+    "RoomReaction": {
+      "title": "RoomReaction",
+      "description": "Ephemeral live emoji reaction inside a room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "avatarId": { "type": "string", "enum": ["fox", "frog", "robot", "cat", "dino", "shiba"] },
+        "emoji": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "username", "avatarId", "emoji", "createdAt"]
     }
   },
   "firestore": {
@@ -270,6 +239,26 @@
     "/matches/{matchId}": {
       "schema": { "$ref": "#/entities/MatchRecord" },
       "description": "Immutable completed match records accessible only to match participants."
+    },
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Live multiplayer room state."
+    },
+    "/rooms/{roomCode}/players/{playerUid}": {
+      "schema": { "$ref": "#/entities/RoomPlayer" },
+      "description": "Public roster of players in a room."
+    },
+    "/rooms/{roomCode}/privateBoards/{playerUid}": {
+      "schema": { "$ref": "#/entities/PrivateBoard" },
+      "description": "Strictly private per-player board, marks, and struck letters."
+    },
+    "/rooms/{roomCode}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/RoomMessage" },
+      "description": "Room chat messages."
+    },
+    "/rooms/{roomCode}/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/RoomReaction" },
+      "description": "Live room emoji reactions."
     }
   }
 }

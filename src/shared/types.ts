@@ -109,6 +109,7 @@ export interface FinishedMatchSummary {
 export interface PublicRoomState {
   roomCode: string;
   phase: RoomPhase;
+  roundNumber?: number;
   hostUid: string;
   maxPlayers: number;
   word: string;

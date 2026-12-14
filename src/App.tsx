@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { io, type Socket } from 'socket.io-client';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AuthScreen } from './components/AuthScreen';
 import { BoardSetupView } from './components/BoardSetupView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -14,6 +13,32 @@ import { VictoryModal } from './components/VictoryModal';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { addFriendByUid, fetchFriendsList, persistMatchAndClaimStats } from './lib/firestoreService';
 import {
+  announceNumberInFirestore,
+  buildPublicRoomState,
+  claimHostIfOffline,
+  clearPrivateBoardOnEnterLobby,
+  createRoomInFirestore,
+  declareWinnerInFirestore,
+  endTurnInFirestore,
+  joinRoomInFirestore,
+  kickPlayerInFirestore,
+  leaveRoomInFirestore,
+  resetToLobbyInFirestore,
+  sendPresenceHeartbeat,
+  sendRoomChatInFirestore,
+  sendRoomReactionInFirestore,
+  startBoardSetupInFirestore,
+  submitBoardInFirestore,
+  subscribeToRoom,
+  toggleLetterInFirestore,
+  toggleMarkInFirestore,
+  toggleReadyInFirestore,
+  tryTransitionToPlaying,
+  updateLobbySettingsInFirestore,
+  type RoomDocRaw,
+  type RoomPlayerRaw,
+} from './lib/roomService';
+import {
   isSoundMuted,
   playAnnounceSound,
   playLetterStrikeSound,
@@ -25,7 +50,6 @@ import type {
   ChatMessageEvent,
   EmojiReactionEvent,
   PrivatePlayerState,
-  PublicRoomState,
 } from './shared/types';
 
 function getInitialRoomParam(): string | null {
@@ -40,24 +64,39 @@ function GridBingoApp() {
 
   const [activeView, setActiveView] = useState<AppView>('home');
   const [pendingRoomCode, setPendingRoomCode] = useState<string | null>(() => getInitialRoomParam());
-  const [room, setRoom] = useState<PublicRoomState | null>(null);
-  const [privateState, setPrivateState] = useState<PrivatePlayerState | null>(null);
+  const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
+  const [roomRaw, setRoomRaw] = useState<RoomDocRaw | null>(null);
+  const [playersRaw, setPlayersRaw] = useState<RoomPlayerRaw[]>([]);
+  const [privateRaw, setPrivateRaw] = useState<PrivatePlayerState | null>(null);
+  const [privateRoundNumber, setPrivateRoundNumber] = useState<number>(0);
   const [reactions, setReactions] = useState<EmojiReactionEvent[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessageEvent[]>([]);
-  const [socketBanner, setSocketBanner] = useState<string | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
   const [soundMuted, setMutedState] = useState<boolean>(() => isSoundMuted());
   const [addedFriends, setAddedFriends] = useState<Set<string>>(new Set());
 
-  const socketRef = useRef<Socket | null>(null);
-  const activeRoomCodeRef = useRef<string | null>(null);
   const claimedMatchIdsRef = useRef<Set<string>>(new Set());
   const prevAnnouncedCountRef = useRef<number>(0);
+  const leavingExplicitlyRef = useRef<boolean>(false);
 
-  useEffect(() => {
-    activeRoomCodeRef.current = room?.roomCode ?? null;
-  }, [room?.roomCode]);
+  const room = useMemo(() => {
+    if (!roomRaw) return null;
+    return buildPublicRoomState(roomRaw, playersRaw);
+  }, [roomRaw, playersRaw]);
 
-  // Load current friends set so UI can show friend status
+  const privateState = useMemo<PrivatePlayerState | null>(() => {
+    if (!privateRaw || !roomRaw) return null;
+    const isCurrentRound = privateRoundNumber === roomRaw.roundNumber;
+    return {
+      ...privateRaw,
+      boardSubmitted: privateRaw.boardSubmitted && isCurrentRound,
+      board: isCurrentRound ? privateRaw.board : [],
+      markedIndices: isCurrentRound ? privateRaw.markedIndices : [],
+      struckLetterIndices: isCurrentRound ? privateRaw.struckLetterIndices : [],
+    };
+  }, [privateRaw, privateRoundNumber, roomRaw]);
+
+  // Load current friends list
   useEffect(() => {
     if (!user || !emailVerified) {
       setAddedFriends(new Set());
@@ -67,135 +106,135 @@ function GridBingoApp() {
       .then((list) => {
         setAddedFriends(new Set(list.map((f) => f.friendUid)));
       })
-      .catch(() => {
-        // Non-blocking
-      });
+      .catch(() => undefined);
   }, [user, emailVerified]);
 
-  // Connect Socket.IO when authenticated & verified
+  // Auto-join / reconnect if ?room=XXXXXX is in the URL
   useEffect(() => {
-    if (!authReady || !user || !emailVerified) {
-      if (socketRef.current) {
-        socketRef.current.disconnect();
-        socketRef.current = null;
-      }
-      setRoom(null);
-      setPrivateState(null);
+    if (!authReady || !user || !emailVerified || !pendingRoomCode || activeRoomCode) return;
+    const code = pendingRoomCode;
+    setPendingRoomCode(null);
+
+    void joinRoomInFirestore(
+      code,
+      user.uid,
+      profile?.username || user.displayName || 'Player',
+      profile?.avatarId || 'fox'
+    )
+      .then((joinedCode) => {
+        leavingExplicitlyRef.current = false;
+        setActiveRoomCode(joinedCode);
+      })
+      .catch((err) => {
+        setBanner(err instanceof Error ? err.message : 'Could not join invited room.');
+        window.history.replaceState({}, '', window.location.pathname);
+      });
+  }, [authReady, user, emailVerified, pendingRoomCode, activeRoomCode, profile?.username, profile?.avatarId]);
+
+  // Real-time Firestore room subscription
+  useEffect(() => {
+    if (!authReady || !user || !emailVerified || !activeRoomCode) {
+      setRoomRaw(null);
+      setPlayersRaw([]);
+      setPrivateRaw(null);
+      setChatMessages([]);
       return;
     }
 
-    let cancelled = false;
-
-    const connectSocket = async () => {
-      const token = await user.getIdToken();
-      if (cancelled) return;
-
-      const socket = io({
-        auth: { token },
-        transports: ['websocket', 'polling'],
-        reconnection: true,
-        reconnectionAttempts: Infinity,
-        reconnectionDelay: 800,
-      });
-
-      socketRef.current = socket;
-
-      socket.on('connect', async () => {
-        setSocketBanner(null);
-        // Refresh token for future reconnects
-        try {
-          const freshToken = await user.getIdToken();
-          socket.auth = { token: freshToken };
-        } catch {
-          // Ignore token refresh errors
+    const unsub = subscribeToRoom(activeRoomCode, user.uid, {
+      onRoom: (nextRoom) => {
+        if (!nextRoom) {
+          setActiveRoomCode(null);
+          setRoomRaw(null);
+          window.history.replaceState({}, '', window.location.pathname);
+          return;
         }
-
-        // Auto-rejoin existing room on reconnect or URL invite
-        const codeToRejoin = activeRoomCodeRef.current || pendingRoomCode;
-        if (codeToRejoin) {
-          socket.emit(
-            'room:join',
-            {
-              roomCode: codeToRejoin,
-              username: profile?.username || user.displayName || 'Player',
-              avatarId: profile?.avatarId || 'fox',
-            },
-            (res: { ok: boolean; state?: PublicRoomState; privateState?: PrivatePlayerState; error?: string }) => {
-              if (res?.ok && res.state) {
-                setRoom(res.state);
-                if (res.privateState) setPrivateState(res.privateState);
-                setPendingRoomCode(null);
-              } else if (pendingRoomCode) {
-                setSocketBanner(res?.error || 'Could not join invited room.');
-                setPendingRoomCode(null);
-              }
-            }
-          );
+        if (!nextRoom.participantUids.includes(user.uid)) {
+          if (!leavingExplicitlyRef.current) {
+            setBanner('You were removed from the room.');
+          }
+          leavingExplicitlyRef.current = false;
+          setActiveRoomCode(null);
+          setRoomRaw(null);
+          window.history.replaceState({}, '', window.location.pathname);
+          return;
         }
-      });
-
-      socket.on('disconnect', () => {
-        if (activeRoomCodeRef.current) {
-          setSocketBanner('Connection interrupted — reconnecting to your match...');
-        }
-      });
-
-      socket.on('room:state', (nextState: PublicRoomState) => {
-        if (nextState.announcedNumbers.length > prevAnnouncedCountRef.current) {
+        if (nextRoom.announcedNumbers.length > prevAnnouncedCountRef.current) {
           playAnnounceSound();
         }
-        prevAnnouncedCountRef.current = nextState.announcedNumbers.length;
-        setRoom(nextState);
-      });
-
-      socket.on('room:private_state', (nextPrivate: PrivatePlayerState) => {
-        setPrivateState(nextPrivate);
-      });
-
-      socket.on('room:chat_history', (history: ChatMessageEvent[]) => {
-        setChatMessages(history);
-      });
-
-      socket.on('room:chat_message', (msg: ChatMessageEvent) => {
-        setChatMessages((prev) => {
-          if (prev.some((m) => m.id === msg.id)) return prev;
-          return [...prev.slice(-49), msg];
-        });
-      });
-
-      socket.on('room:reaction', (event: EmojiReactionEvent) => {
-        setReactions((prev) => [...prev.slice(-18), event]);
+        prevAnnouncedCountRef.current = nextRoom.announcedNumbers.length;
+        setRoomRaw(nextRoom);
+      },
+      onPlayers: (nextPlayers) => {
+        setPlayersRaw(nextPlayers);
+      },
+      onPrivateBoard: (nextBoard, roundNum) => {
+        setPrivateRaw(nextBoard);
+        setPrivateRoundNumber(roundNum);
+      },
+      onMessages: (msgs) => {
+        setChatMessages(msgs);
+      },
+      onReaction: (reaction) => {
+        setReactions((prev) => [...prev.slice(-18), reaction]);
         setTimeout(() => {
-          setReactions((prev) => prev.filter((item) => item.id !== event.id));
+          setReactions((prev) => prev.filter((r) => r.id !== reaction.id));
         }, 2700);
-      });
+      },
+      onError: (err) => {
+        console.error('Room sync error:', err);
+      },
+    });
 
-      socket.on('room:notice', (payload: { message?: string }) => {
-        if (payload?.message) {
-          setSocketBanner(payload.message);
-          setTimeout(() => setSocketBanner(null), 4000);
-        }
-      });
+    return unsub;
+  }, [authReady, user, emailVerified, activeRoomCode]);
 
-      socket.on('room:kicked', (payload: { reason?: string }) => {
-        setRoom(null);
-        setPrivateState(null);
-        setChatMessages([]);
-        setSocketBanner(payload?.reason || 'You were removed from the room.');
-      });
+  // Clear stale private board when returning to LOBBY for a new round
+  useEffect(() => {
+    if (!user || !activeRoomCode || !roomRaw || roomRaw.phase !== 'LOBBY') return;
+    if (privateRaw?.boardSubmitted) {
+      void clearPrivateBoardOnEnterLobby(activeRoomCode, user.uid);
+    }
+  }, [user, activeRoomCode, roomRaw?.phase, privateRaw?.boardSubmitted]);
+
+  // Transition BOARD_SETUP -> PLAYING automatically when all players have submitted boards
+  useEffect(() => {
+    if (!room || room.phase !== 'BOARD_SETUP') return;
+    if (room.players.length >= 2 && room.players.every((p) => p.boardSubmitted)) {
+      void tryTransitionToPlaying(room.roomCode, room.players);
+    }
+  }, [room]);
+
+  // Presence heartbeat + controlled offline host transfer
+  useEffect(() => {
+    if (!user || !activeRoomCode) return;
+
+    void sendPresenceHeartbeat(activeRoomCode, user.uid, true);
+    const interval = setInterval(() => {
+      void sendPresenceHeartbeat(activeRoomCode, user.uid, true);
+    }, 25000);
+
+    const handleBeforeUnload = () => {
+      void sendPresenceHeartbeat(activeRoomCode, user.uid, false);
     };
-
-    void connectSocket();
+    window.addEventListener('beforeunload', handleBeforeUnload);
 
     return () => {
-      cancelled = true;
-      if (socketRef.current) {
-        socketRef.current.disconnect();
-        socketRef.current = null;
-      }
+      clearInterval(interval);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authReady, user?.uid, emailVerified]);
+  }, [user, activeRoomCode]);
+
+  useEffect(() => {
+    if (!user || !room || !roomRaw || room.hostUid === user.uid) return;
+    const hostPlayer = room.players.find((p) => p.uid === room.hostUid);
+    if (hostPlayer && !hostPlayer.online) {
+      const earliestOnline = room.players.find((p) => p.online && p.uid !== room.hostUid);
+      if (earliestOnline?.uid === user.uid) {
+        void claimHostIfOffline(room.roomCode, user.uid);
+      }
+    }
+  }, [user, room, roomRaw]);
 
   // Persist completed match and claim verified player stats once per matchId
   useEffect(() => {
@@ -216,62 +255,46 @@ function GridBingoApp() {
       });
   }, [room, user, refreshProfile]);
 
-  const emitAck = useCallback(<T = Record<string, unknown>>(event: string, payload: Record<string, unknown>): Promise<T> => {
-    return new Promise((resolve, reject) => {
-      const socket = socketRef.current;
-      if (!socket || !socket.connected) {
-        reject(new Error('Connecting to multiplayer server — please try again in a moment.'));
-        return;
-      }
-      socket.emit(event, payload, (res: { ok: boolean; error?: string } & T) => {
-        if (!res?.ok) {
-          reject(new Error(res?.error || 'Action rejected by server.'));
-          return;
-        }
-        resolve(res);
-      });
-    });
-  }, []);
-
   const handleCreateRoom = async (word: string, maxPlayers: number) => {
-    const res = await emitAck<{ roomCode: string; state: PublicRoomState }>('room:create', {
-      word,
-      maxPlayers,
-      username: profile?.username || user?.displayName || 'Player',
-      avatarId: profile?.avatarId || 'fox',
-    });
-    setChatMessages([]);
+    if (!user) return;
+    leavingExplicitlyRef.current = false;
     prevAnnouncedCountRef.current = 0;
-    setRoom(res.state);
-    window.history.replaceState({}, '', `?room=${res.roomCode}`);
+    const roomCode = await createRoomInFirestore(
+      user.uid,
+      profile?.username || user.displayName || 'Player',
+      profile?.avatarId || 'fox',
+      word,
+      maxPlayers
+    );
+    setActiveRoomCode(roomCode);
+    window.history.replaceState({}, '', `?room=${roomCode}`);
   };
 
   const handleJoinRoom = async (roomCode: string, usernameOverride?: string) => {
-    const cleanCode = roomCode.trim().toUpperCase();
-    const res = await emitAck<{
-      roomCode: string;
-      state: PublicRoomState;
-      privateState?: PrivatePlayerState;
-    }>('room:join', {
-      roomCode: cleanCode,
-      username: usernameOverride || profile?.username || user?.displayName || 'Player',
-      avatarId: profile?.avatarId || 'fox',
-    });
-    setRoom(res.state);
-    if (res.privateState) setPrivateState(res.privateState);
-    prevAnnouncedCountRef.current = res.state.announcedNumbers.length;
-    window.history.replaceState({}, '', `?room=${res.roomCode}`);
+    if (!user) return;
+    leavingExplicitlyRef.current = false;
+    prevAnnouncedCountRef.current = 0;
+    const joinedCode = await joinRoomInFirestore(
+      roomCode,
+      user.uid,
+      usernameOverride || profile?.username || user.displayName || 'Player',
+      profile?.avatarId || 'fox'
+    );
+    setActiveRoomCode(joinedCode);
+    window.history.replaceState({}, '', `?room=${joinedCode}`);
   };
 
   const handleLeaveRoom = async () => {
-    if (room) {
-      await emitAck('room:leave', { roomCode: room.roomCode }).catch(() => undefined);
-    }
-    setRoom(null);
-    setPrivateState(null);
+    if (!user || !activeRoomCode) return;
+    leavingExplicitlyRef.current = true;
+    const code = activeRoomCode;
+    setActiveRoomCode(null);
+    setRoomRaw(null);
+    setPrivateRaw(null);
     setChatMessages([]);
     prevAnnouncedCountRef.current = 0;
     window.history.replaceState({}, '', window.location.pathname);
+    await leaveRoomInFirestore(code, user.uid).catch(() => undefined);
   };
 
   const handleAddFriend = async (friendUid: string) => {
@@ -301,6 +324,9 @@ function GridBingoApp() {
     return <AuthScreen pendingRoomCode={pendingRoomCode} />;
   }
 
+  const displayName = profile?.username || user.displayName || 'Player';
+  const displayAvatar = profile?.avatarId || 'fox';
+
   return (
     <div className="min-h-screen bg-[#FFFBF2] text-[#1C1917]">
       <TopBar
@@ -317,13 +343,13 @@ function GridBingoApp() {
         }}
       />
 
-      {socketBanner && (
+      {banner && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
           <div className="rounded-2xl border-2 border-[#FFB800] bg-[#FFB800]/20 px-4 py-2.5 text-sm font-semibold text-[#1C1917] flex items-center justify-between gap-4">
-            <span>{socketBanner}</span>
+            <span>{banner}</span>
             <button
               type="button"
-              onClick={() => setSocketBanner(null)}
+              onClick={() => setBanner(null)}
               className="text-xs font-bold underline cursor-pointer"
             >
               Dismiss
@@ -332,22 +358,32 @@ function GridBingoApp() {
         </div>
       )}
 
-      {room ? (
+      {room && roomRaw ? (
         <>
           {room.phase === 'LOBBY' && (
             <LobbyView
               room={room}
               myUid={user.uid}
               chatMessages={chatMessages}
-              onToggleReady={() => emitAck('room:toggle_ready', { roomCode: room.roomCode }).then(() => undefined)}
+              onToggleReady={() => {
+                const me = room.players.find((p) => p.uid === user.uid);
+                return toggleReadyInFirestore(room.roomCode, user.uid, !me?.ready);
+              }}
               onUpdateSettings={(word, maxPlayers) =>
-                emitAck('room:update_settings', { roomCode: room.roomCode, word, maxPlayers }).then(() => undefined)
+                updateLobbySettingsInFirestore(
+                  room.roomCode,
+                  room.hostUid,
+                  word,
+                  maxPlayers,
+                  room.players,
+                  room.word
+                )
               }
-              onKickPlayer={(targetUid) =>
-                emitAck('room:kick', { roomCode: room.roomCode, targetUid }).then(() => undefined)
+              onKickPlayer={(targetUid) => kickPlayerInFirestore(room.roomCode, targetUid)}
+              onStartSetup={() => startBoardSetupInFirestore(room.roomCode, room.players, room.hostUid)}
+              onSendChat={(text) =>
+                sendRoomChatInFirestore(room.roomCode, user.uid, displayName, displayAvatar, text)
               }
-              onStartSetup={() => emitAck('room:start_setup', { roomCode: room.roomCode }).then(() => undefined)}
-              onSendChat={(text) => emitAck('room:chat', { roomCode: room.roomCode, text }).then(() => undefined)}
               onAddFriend={handleAddFriend}
               addedFriends={addedFriends}
             />
@@ -359,7 +395,7 @@ function GridBingoApp() {
               privateState={privateState}
               myUid={user.uid}
               onSubmitBoard={(board) =>
-                emitAck('board:submit', { roomCode: room.roomCode, board }).then(() => undefined)
+                submitBoardInFirestore(room.roomCode, user.uid, roomRaw.roundNumber, room.gridSize, board)
               }
             />
           )}
@@ -371,23 +407,23 @@ function GridBingoApp() {
               myUid={user.uid}
               reactions={reactions}
               chatMessages={chatMessages}
-              onAnnounceNumber={(number) =>
-                emitAck('game:announce_number', { roomCode: room.roomCode, number }).then(() => undefined)
-              }
-              onEndTurn={() => emitAck('game:end_turn', { roomCode: room.roomCode }).then(() => undefined)}
+              onAnnounceNumber={(number) => announceNumberInFirestore(room.roomCode, user.uid, number)}
+              onEndTurn={() => endTurnInFirestore(room.roomCode, user.uid)}
               onToggleMark={async (cellIndex) => {
-                await emitAck('game:toggle_mark', { roomCode: room.roomCode, cellIndex });
+                await toggleMarkInFirestore(room.roomCode, user.uid, cellIndex, room.announcedNumbers);
                 playTileMarkSound();
               }}
               onToggleLetter={async (slotIndex) => {
-                await emitAck('game:toggle_letter', { roomCode: room.roomCode, slotIndex });
+                await toggleLetterInFirestore(room.roomCode, user.uid, slotIndex, room.word.length);
                 playLetterStrikeSound();
               }}
-              onDeclareWinner={() =>
-                emitAck('game:declare_winner', { roomCode: room.roomCode }).then(() => undefined)
+              onDeclareWinner={() => declareWinnerInFirestore(room.roomCode, user.uid, playersRaw)}
+              onReact={(emoji) =>
+                sendRoomReactionInFirestore(room.roomCode, user.uid, displayName, displayAvatar, emoji)
               }
-              onReact={(emoji) => emitAck('room:react', { roomCode: room.roomCode, emoji }).then(() => undefined)}
-              onSendChat={(text) => emitAck('room:chat', { roomCode: room.roomCode, text }).then(() => undefined)}
+              onSendChat={(text) =>
+                sendRoomChatInFirestore(room.roomCode, user.uid, displayName, displayAvatar, text)
+              }
               onAddFriend={handleAddFriend}
               addedFriends={addedFriends}
             />
@@ -397,7 +433,9 @@ function GridBingoApp() {
             <VictoryModal
               room={room}
               myUid={user.uid}
-              onPlayAgain={() => emitAck('room:reset_to_lobby', { roomCode: room.roomCode }).then(() => undefined)}
+              onPlayAgain={() =>
+                resetToLobbyInFirestore(room.roomCode, room.hostUid, roomRaw.roundNumber, room.players)
+              }
               onLeaveRoom={handleLeaveRoom}
               onAddFriend={handleAddFriend}
               addedFriends={addedFriends}

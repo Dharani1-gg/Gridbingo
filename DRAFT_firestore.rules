@@ -30,6 +30,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 8 && code.matches('^[A-Z0-9]+$');
+    }
+
     function isValidAvatarId(avatarId) {
       return avatarId is string && avatarId in ['fox', 'frog', 'robot', 'cat', 'dino', 'shiba'];
     }
@@ -144,13 +148,14 @@ service cloud.firestore {
           'endedAt'
         ])
         && data.matchId is string && data.matchId == matchId && isValidId(data.matchId)
-        && data.roomCode is string && data.roomCode.size() >= 6 && data.roomCode.size() <= 8 && data.roomCode.matches('^[A-Z0-9]+$')
+        && isValidRoomCode(data.roomCode)
         && data.word is string && data.word.size() >= 3 && data.word.size() <= 10 && data.word.matches('^[A-Z]+$')
         && data.gridSize is int && data.gridSize == data.word.size() && data.gridSize >= 3 && data.gridSize <= 10
         && data.winnerUid is string && isValidId(data.winnerUid)
         && isValidUsername(data.winnerUsername)
         && isValidAvatarId(data.winnerAvatarId)
         && data.secondPlaceUid is string && data.secondPlaceUid.size() <= 128
+        && (data.secondPlaceUid == '' || (isValidId(data.secondPlaceUid) && data.secondPlaceUid in data.participantUids))
         && data.participantUids is list && data.participantUids.size() >= 2 && data.participantUids.size() <= 12 && data.participantUids[0] is string
         && data.participants is list && data.participants.size() >= 2 && data.participants.size() <= 12 && data.participants[0] is map
         && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
@@ -187,6 +192,162 @@ service cloud.firestore {
         && incoming().secondPlace == existing().secondPlace + (gotSecond ? 1 : 0)
         && incoming().currentStreak == expectedStreak
         && incoming().bestStreak == expectedBest;
+    }
+
+    function isValidRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'roomCode',
+          'phase',
+          'hostUid',
+          'maxPlayers',
+          'word',
+          'gridSize',
+          'participantUids',
+          'turnOrder',
+          'currentTurnIndex',
+          'turnPhase',
+          'announcedNumbers',
+          'lastAnnouncedNumber',
+          'lastAnnouncedByUid',
+          'matchId',
+          'matchStartedAtMs',
+          'endedAtMs',
+          'winnerUid',
+          'finishedSummary',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomCode',
+          'phase',
+          'hostUid',
+          'maxPlayers',
+          'word',
+          'gridSize',
+          'participantUids',
+          'turnOrder',
+          'currentTurnIndex',
+          'turnPhase',
+          'announcedNumbers',
+          'lastAnnouncedNumber',
+          'lastAnnouncedByUid',
+          'matchId',
+          'matchStartedAtMs',
+          'endedAtMs',
+          'winnerUid',
+          'finishedSummary',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.roomCode is string && data.roomCode == roomCode && isValidRoomCode(data.roomCode)
+        && data.phase is string && data.phase in ['LOBBY', 'BOARD_SETUP', 'PLAYING', 'FINISHED']
+        && data.hostUid is string && isValidId(data.hostUid)
+        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 12
+        && data.word is string && data.word.size() >= 3 && data.word.size() <= 10 && data.word.matches('^[A-Z]+$')
+        && data.gridSize is int && data.gridSize == data.word.size() && data.gridSize >= 3 && data.gridSize <= 10
+        && data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= data.maxPlayers && data.participantUids[0] is string
+        && data.turnOrder is list && data.turnOrder.size() <= 12 && (data.turnOrder.size() == 0 || data.turnOrder[0] is string)
+        && data.currentTurnIndex is int && data.currentTurnIndex >= 0 && data.currentTurnIndex < 12
+        && data.turnPhase is string && data.turnPhase in ['AWAITING_NUMBER', 'AWAITING_DONE']
+        && data.announcedNumbers is list && data.announcedNumbers.size() <= 100 && (data.announcedNumbers.size() == 0 || data.announcedNumbers[0] is int)
+        && data.lastAnnouncedNumber is int && data.lastAnnouncedNumber >= 0 && data.lastAnnouncedNumber <= 100
+        && data.lastAnnouncedByUid is string && data.lastAnnouncedByUid.size() <= 128
+        && data.matchId is string && data.matchId.size() <= 128
+        && data.matchStartedAtMs is int && data.matchStartedAtMs >= 0
+        && data.endedAtMs is int && data.endedAtMs >= 0
+        && data.winnerUid is string && data.winnerUid.size() <= 128
+        && (data.finishedSummary == null || data.finishedSummary is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomPlayer(data, playerUid) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'avatarId',
+          'ready',
+          'online',
+          'boardSubmitted',
+          'lettersStruckCount',
+          'joinedAtMs',
+          'lastSeenAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'username',
+          'avatarId',
+          'ready',
+          'online',
+          'boardSubmitted',
+          'lettersStruckCount',
+          'joinedAtMs',
+          'lastSeenAt'
+        ])
+        && data.uid is string && data.uid == playerUid && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && isValidAvatarId(data.avatarId)
+        && data.ready is bool
+        && data.online is bool
+        && data.boardSubmitted is bool
+        && data.lettersStruckCount is int && data.lettersStruckCount >= 0 && data.lettersStruckCount <= 10
+        && data.joinedAtMs is int && data.joinedAtMs >= 0
+        && data.lastSeenAt is timestamp;
+    }
+
+    function isValidPrivateBoard(data, playerUid, roomCode) {
+      return data.keys().hasAll([
+          'uid',
+          'roomCode',
+          'board',
+          'boardSubmitted',
+          'markedIndices',
+          'struckLetterIndices',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'roomCode',
+          'board',
+          'boardSubmitted',
+          'markedIndices',
+          'struckLetterIndices',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == playerUid && isValidId(data.uid)
+        && data.roomCode is string && data.roomCode == roomCode && isValidRoomCode(data.roomCode)
+        && data.board is list && data.board.size() <= 100 && (data.board.size() == 0 || data.board[0] is int)
+        && data.boardSubmitted is bool
+        && data.markedIndices is list && data.markedIndices.size() <= 100 && (data.markedIndices.size() == 0 || data.markedIndices[0] is int)
+        && data.struckLetterIndices is list && data.struckLetterIndices.size() <= 10 && (data.struckLetterIndices.size() == 0 || data.struckLetterIndices[0] is int)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomMessage(data, msgId) {
+      return data.keys().hasAll(['id', 'uid', 'username', 'avatarId', 'text', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'username', 'avatarId', 'text', 'createdAt'])
+        && data.id is string && data.id == msgId && isValidId(data.id)
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && isValidAvatarId(data.avatarId)
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 180
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRoomReaction(data, reactionId) {
+      return data.keys().hasAll(['id', 'uid', 'username', 'avatarId', 'emoji', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'username', 'avatarId', 'emoji', 'createdAt'])
+        && data.id is string && data.id == reactionId && isValidId(data.id)
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && isValidAvatarId(data.avatarId)
+        && data.emoji is string && data.emoji in ['😂', '😭', '🔥', '👏', '😎', '🤯', '❤️', '💀', '🙌', '😱', '🤡', '🥳']
+        && data.createdAt is timestamp;
+    }
+
+    function isRoomParticipant(roomCode) {
+      return exists(/databases/$(database)/documents/rooms/$(roomCode))
+        && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomCode)).data.participantUids;
     }
 
     match /publicProfiles/{userId} {
@@ -281,6 +442,244 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().endedAt == request.time;
       allow update, delete: if false;
+    }
+
+    match /rooms/{roomCode} {
+      allow get: if isSignedInVerified() && isValidRoomCode(roomCode);
+      allow list: if false;
+      allow create: if isSignedInVerified()
+        && isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().phase == 'LOBBY'
+        && incoming().hostUid == request.auth.uid
+        && incoming().participantUids.size() == 1
+        && request.auth.uid in incoming().participantUids
+        && incoming().announcedNumbers.size() == 0
+        && incoming().lastAnnouncedNumber == 0
+        && incoming().winnerUid == ''
+        && incoming().finishedSummary == null
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid));
+
+      allow update: if isSignedInVerified()
+        && isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().roomCode == existing().roomCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Join lobby room
+          (
+            existing().phase == 'LOBBY'
+            && !(request.auth.uid in existing().participantUids)
+            && existing().participantUids.size() < existing().maxPlayers
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'updatedAt'])
+            && incoming().participantUids.size() == existing().participantUids.size() + 1
+            && incoming().participantUids.hasAll(existing().participantUids)
+            && request.auth.uid in incoming().participantUids
+            && existsAfter(/databases/$(database)/documents/rooms/$(roomCode)/players/$(request.auth.uid))
+          )
+          // Action 2: Leave room (self)
+          || (
+            request.auth.uid in existing().participantUids
+            && !(request.auth.uid in incoming().participantUids)
+            && incoming().participantUids.size() == existing().participantUids.size() - 1
+            && existing().participantUids.hasAll(incoming().participantUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'hostUid', 'turnOrder', 'currentTurnIndex', 'turnPhase', 'updatedAt'])
+          )
+          // Action 3: Host updates lobby settings (word / maxPlayers) or kicks player
+          || (
+            request.auth.uid == existing().hostUid
+            && existing().phase == 'LOBBY'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['word', 'gridSize', 'maxPlayers', 'participantUids', 'updatedAt'])
+            && incoming().participantUids.size() <= existing().participantUids.size()
+            && existing().participantUids.hasAll(incoming().participantUids)
+            && incoming().maxPlayers >= incoming().participantUids.size()
+          )
+          // Action 4: Host starts Board Setup from Lobby
+          || (
+            request.auth.uid == existing().hostUid
+            && existing().phase == 'LOBBY'
+            && existing().participantUids.size() >= 2
+            && incoming().phase == 'BOARD_SETUP'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['phase', 'announcedNumbers', 'lastAnnouncedNumber', 'lastAnnouncedByUid', 'winnerUid', 'finishedSummary', 'matchId', 'matchStartedAtMs', 'endedAtMs', 'turnOrder', 'currentTurnIndex', 'turnPhase', 'updatedAt'])
+            && incoming().announcedNumbers.size() == 0
+            && incoming().lastAnnouncedNumber == 0
+            && incoming().winnerUid == ''
+            && incoming().finishedSummary == null
+          )
+          // Action 5: Transition BOARD_SETUP -> PLAYING (participant starts turn cycle)
+          || (
+            request.auth.uid in existing().participantUids
+            && existing().phase == 'BOARD_SETUP'
+            && incoming().phase == 'PLAYING'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['phase', 'turnOrder', 'currentTurnIndex', 'turnPhase', 'matchId', 'matchStartedAtMs', 'updatedAt'])
+            && incoming().turnOrder.size() == existing().participantUids.size()
+            && incoming().currentTurnIndex == 0
+            && incoming().turnPhase == 'AWAITING_NUMBER'
+          )
+          // Action 6: Current turn player announces a new number (no duplicates)
+          || (
+            existing().phase == 'PLAYING'
+            && existing().turnPhase == 'AWAITING_NUMBER'
+            && existing().turnOrder.size() > 0
+            && existing().turnOrder[existing().currentTurnIndex] == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['announcedNumbers', 'lastAnnouncedNumber', 'lastAnnouncedByUid', 'turnPhase', 'updatedAt'])
+            && incoming().turnPhase == 'AWAITING_DONE'
+            && incoming().lastAnnouncedByUid == request.auth.uid
+            && incoming().lastAnnouncedNumber >= 1
+            && incoming().lastAnnouncedNumber <= existing().gridSize * existing().gridSize
+            && !(incoming().lastAnnouncedNumber in existing().announcedNumbers)
+            && incoming().announcedNumbers.size() == existing().announcedNumbers.size() + 1
+            && incoming().announcedNumbers.hasAll(existing().announcedNumbers)
+            && incoming().lastAnnouncedNumber in incoming().announcedNumbers
+          )
+          // Action 7: Current turn player clicks DONE to advance turn
+          || (
+            existing().phase == 'PLAYING'
+            && existing().turnPhase == 'AWAITING_DONE'
+            && existing().turnOrder.size() > 0
+            && existing().turnOrder[existing().currentTurnIndex] == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['currentTurnIndex', 'turnPhase', 'updatedAt'])
+            && incoming().turnPhase == 'AWAITING_NUMBER'
+            && incoming().currentTurnIndex == (existing().currentTurnIndex + 1) % existing().turnOrder.size()
+          )
+          // Action 8: Participant declares victory (after striking all letters on private board)
+          || (
+            request.auth.uid in existing().participantUids
+            && existing().phase == 'PLAYING'
+            && incoming().phase == 'FINISHED'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['phase', 'endedAtMs', 'winnerUid', 'finishedSummary', 'updatedAt'])
+            && incoming().winnerUid == request.auth.uid
+            && incoming().finishedSummary != null
+            && get(/databases/$(database)/documents/rooms/$(roomCode)/privateBoards/$(request.auth.uid)).data.struckLetterIndices.size() == existing().word.size()
+          )
+          // Action 9: Host resets FINISHED match back to LOBBY for Play Again
+          || (
+            request.auth.uid == existing().hostUid
+            && existing().phase == 'FINISHED'
+            && incoming().phase == 'LOBBY'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['phase', 'turnOrder', 'currentTurnIndex', 'turnPhase', 'announcedNumbers', 'lastAnnouncedNumber', 'lastAnnouncedByUid', 'matchId', 'matchStartedAtMs', 'endedAtMs', 'winnerUid', 'finishedSummary', 'updatedAt'])
+            && incoming().announcedNumbers.size() == 0
+            && incoming().lastAnnouncedNumber == 0
+            && incoming().winnerUid == ''
+            && incoming().finishedSummary == null
+          )
+          // Action 10: Controlled host transfer when current host is offline
+          || (
+            request.auth.uid in existing().participantUids
+            && existing().hostUid != request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hostUid', 'updatedAt'])
+            && incoming().hostUid in existing().participantUids
+            && !get(/databases/$(database)/documents/rooms/$(roomCode)/players/$(existing().hostUid)).data.online
+          )
+        );
+
+      allow delete: if isSignedInVerified()
+        && isValidRoomCode(roomCode)
+        && request.auth.uid == existing().hostUid
+        && existing().participantUids.size() <= 1;
+
+      match /players/{playerUid} {
+        allow get: if isSignedInVerified() && isValidRoomCode(roomCode) && isValidId(playerUid) && isRoomParticipant(roomCode);
+        allow list: if isSignedInVerified() && isValidRoomCode(roomCode) && isRoomParticipant(roomCode);
+        allow create: if isOwner(playerUid)
+          && isValidRoomCode(roomCode)
+          && isValidId(playerUid)
+          && isValidRoomPlayer(incoming(), playerUid)
+          && incoming().lastSeenAt == request.time
+          && existsAfter(/databases/$(database)/documents/rooms/$(roomCode))
+          && request.auth.uid in getAfter(/databases/$(database)/documents/rooms/$(roomCode)).data.participantUids;
+        allow update: if isValidRoomCode(roomCode)
+          && isValidId(playerUid)
+          && isValidRoomPlayer(incoming(), playerUid)
+          && incoming().uid == existing().uid
+          && incoming().joinedAtMs == existing().joinedAtMs
+          && incoming().lastSeenAt == request.time
+          && (
+            (isOwner(playerUid) && isRoomParticipant(roomCode))
+            || (
+              isSignedInVerified()
+              && get(/databases/$(database)/documents/rooms/$(roomCode)).data.hostUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['ready', 'boardSubmitted', 'lettersStruckCount', 'lastSeenAt'])
+            )
+          );
+        allow delete: if isValidRoomCode(roomCode)
+          && isValidId(playerUid)
+          && (
+            isOwner(playerUid)
+            || (isSignedInVerified() && get(/databases/$(database)/documents/rooms/$(roomCode)).data.hostUid == request.auth.uid)
+          );
+      }
+
+      match /privateBoards/{playerUid} {
+        allow get: if isOwner(playerUid) && isValidRoomCode(roomCode) && isValidId(playerUid);
+        allow list: if false;
+        allow create: if isOwner(playerUid)
+          && isValidRoomCode(roomCode)
+          && isValidId(playerUid)
+          && isRoomParticipant(roomCode)
+          && isValidPrivateBoard(incoming(), playerUid, roomCode)
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(playerUid)
+          && isValidRoomCode(roomCode)
+          && isValidId(playerUid)
+          && isRoomParticipant(roomCode)
+          && isValidPrivateBoard(incoming(), playerUid, roomCode)
+          && incoming().uid == existing().uid
+          && incoming().roomCode == existing().roomCode
+          && incoming().updatedAt == request.time
+          && (
+            // Submit board once during BOARD_SETUP
+            (
+              get(/databases/$(database)/documents/rooms/$(roomCode)).data.phase == 'BOARD_SETUP'
+              && !existing().boardSubmitted
+              && incoming().boardSubmitted == true
+              && incoming().board.size() == get(/databases/$(database)/documents/rooms/$(roomCode)).data.gridSize * get(/databases/$(database)/documents/rooms/$(roomCode)).data.gridSize
+            )
+            // Toggle marks or struck letters during PLAYING (board itself stays locked)
+            || (
+              get(/databases/$(database)/documents/rooms/$(roomCode)).data.phase == 'PLAYING'
+              && existing().boardSubmitted
+              && incoming().board == existing().board
+              && incoming().boardSubmitted == true
+              && incoming().diff(existing()).affectedKeys().hasOnly(['markedIndices', 'struckLetterIndices', 'updatedAt'])
+            )
+            // Host reset for new round in LOBBY
+            || (
+              get(/databases/$(database)/documents/rooms/$(roomCode)).data.phase == 'LOBBY'
+              && incoming().boardSubmitted == false
+              && incoming().markedIndices.size() == 0
+              && incoming().struckLetterIndices.size() == 0
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /messages/{msgId} {
+        allow get: if isSignedInVerified() && isValidRoomCode(roomCode) && isValidId(msgId) && isRoomParticipant(roomCode);
+        allow list: if isSignedInVerified() && isValidRoomCode(roomCode) && isRoomParticipant(roomCode);
+        allow create: if isSignedInVerified()
+          && isValidRoomCode(roomCode)
+          && isValidId(msgId)
+          && isRoomParticipant(roomCode)
+          && isValidRoomMessage(incoming(), msgId)
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /reactions/{reactionId} {
+        allow get: if isSignedInVerified() && isValidRoomCode(roomCode) && isValidId(reactionId) && isRoomParticipant(roomCode);
+        allow list: if isSignedInVerified() && isValidRoomCode(roomCode) && isRoomParticipant(roomCode);
+        allow create: if isSignedInVerified()
+          && isValidRoomCode(roomCode)
+          && isValidId(reactionId)
+          && isRoomParticipant(roomCode)
+          && isValidRoomReaction(incoming(), reactionId)
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
     }
   }
 }
